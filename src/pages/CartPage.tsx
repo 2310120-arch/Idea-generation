@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, Minus, Plus, ShoppingBasket, Tag, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { t } from '../shared/i18n';
-import { formatBDT } from '../shared/money';
+import { calculateDiscountPercent, formatBDT } from '../shared/money';
 import { ProductVisual } from '../components/ui/ProductVisual';
 
 export function CartPage() {
@@ -65,7 +65,10 @@ export function CartPage() {
       <div className="mt-6 grid items-start gap-7 lg:grid-cols-12">
         {/* Itemized List */}
         <div className="rounded-2xl border border-[#174D35]/10 bg-white shadow-card lg:col-span-8 divide-y divide-[#174D35]/10">
-          {items.map((item) => (
+          {items.map((item) => {
+            const discountPct = calculateDiscountPercent(item.unitPricePoisha, item.compareAtPoisha);
+            const displayName = locale === 'bn' ? item.nameBn : item.nameEn;
+            return (
             <div
               key={`${item.productId}-${item.variantId}`}
               className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
@@ -74,7 +77,8 @@ export function CartPage() {
                 <ProductVisual
                   imageUrl={item.imageUrl}
                   illustrationKey={item.illustrationKey}
-                  alt={item.nameEn}
+                  alt={displayName}
+                  eager
                   className="h-20 w-24 shrink-0 rounded-xl"
                 />
                 <div>
@@ -83,15 +87,26 @@ export function CartPage() {
                     onClick={() => navigate(`/product/${item.slug}`)}
                     className="text-left font-display text-base font-semibold text-[#1C2922] hover:text-[#174D35]"
                   >
-                    {locale === 'bn' ? item.nameBn : item.nameEn}
+                    {displayName}
                   </button>
-                  <p className="mt-0.5 text-xs text-[#78837B]">
-                    {locale === 'bn' ? item.unitLabelBn : item.unitLabelEn} ·{' '}
-                    <span className="tabular-nums font-medium text-[#174D35]">
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#78837B]">
+                    <span>{locale === 'bn' ? item.unitLabelBn : item.unitLabelEn}</span>
+                    <span>·</span>
+                    <span className="tabular-nums font-semibold text-[#174D35]">
                       {formatBDT(item.unitPricePoisha, locale)}
                     </span>
+                    {item.compareAtPoisha && item.compareAtPoisha > item.unitPricePoisha && (
+                      <>
+                        <span className="tabular-nums line-through text-[#78837B]">
+                          {formatBDT(item.compareAtPoisha, locale)}
+                        </span>
+                        <span className="rounded-full bg-[#F4B942] px-2 py-0.5 text-[10px] font-bold text-[#1C2922] tabular-nums">
+                          {discountPct}% OFF
+                        </span>
+                      </>
+                    )}
                     {item.unitType === 'variable_weight' && (
-                      <span className="ml-2 text-[#366A24]">· {copy.approxWeightBadge}</span>
+                      <span className="ml-1 text-[#366A24]">· {copy.approxWeightBadge}</span>
                     )}
                   </p>
                   {!item.inStock && (
@@ -140,7 +155,8 @@ export function CartPage() {
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Summary Card */}

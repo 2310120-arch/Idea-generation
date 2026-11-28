@@ -39,14 +39,17 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     toggleWishlist,
     navigate,
     recordRecentlyViewed,
+    recentlyViewed,
     customer,
     pushToast,
   } = useApp();
 
   const copy = t(locale);
   const [data, setData] = useState<ProductDetailResponse | null>(null);
+  const [recentProducts, setRecentProducts] = useState<StorefrontProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [qty, setQty] = useState(1);
   const [activeTab, setActiveTab] = useState<'details' | 'reviews'>('details');
   const [zoomed, setZoomed] = useState(false);
@@ -57,6 +60,8 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
   useEffect(() => {
     setLoading(true);
+    setActiveImageIndex(0);
+    setZoomed(false);
     fetch(`/api/v1/products/${encodeURIComponent(slug)}?zoneId=${selectedZone?.id ?? ''}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((res: ProductDetailResponse | null) => {
@@ -70,6 +75,24 @@ export function ProductDetailPage({ slug }: { slug: string }) {
       })
       .finally(() => setLoading(false));
   }, [slug, selectedZone?.id, recordRecentlyViewed]);
+
+  useEffect(() => {
+    const otherSlugs = recentlyViewed.filter((s) => s !== slug).slice(0, 4);
+    if (otherSlugs.length === 0) {
+      setRecentProducts([]);
+      return;
+    }
+    fetch(`/api/v1/products?zoneId=${selectedZone?.id ?? ''}`)
+      .then((r) => (r.ok ? r.json() : { products: [] }))
+      .then((res) => {
+        const all: StorefrontProduct[] = res.products ?? [];
+        const ordered = otherSlugs
+          .map((s) => all.find((p) => p.slug === s))
+          .filter((p): p is StorefrontProduct => Boolean(p));
+        setRecentProducts(ordered);
+      })
+      .catch(() => {});
+  }, [recentlyViewed, slug, selectedZone?.id]);
 
   if (loading) {
     return (
@@ -161,25 +184,67 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
       {/* Main Split: Sticky Gallery + Contiguous Purchase Module */}
       <div className="mt-5 grid items-start gap-8 lg:grid-cols-12">
-        <div className="lg:col-span-6 lg:sticky lg:top-32">
-          <button
-            type="button"
-            onClick={() => setZoomed((z) => !z)}
-            aria-label="Toggle product image zoom"
-            className="group relative block w-full overflow-hidden rounded-2xl border border-[#174D35]/10 bg-white shadow-card"
-          >
-            <div className={`aspect-[4/3] w-full transition-transform duration-300 ${zoomed ? 'scale-125' : ''}`}>
-              <ProductVisual
-                imageUrl={product.imageUrl}
-                illustrationKey={product.illustrationKey}
-                alt={displayName}
-                className="h-full w-full"
-              />
-            </div>
-            <span className="absolute bottom-3 right-3 rounded-lg bg-white/90 px-2.5 py-1 text-[11px] font-medium text-[#1C2922] border border-[#174D35]/10">
-              {zoomed ? 'Click to reset zoom' : 'Click to zoom'}
-            </span>
-          </button>
+        <div className="lg:col-span-6 lg:sticky lg:top-32 space-y-3">
+          {(() => {
+            const galleryImages =
+              product.images && product.images.length > 0
+                ? product.images
+                : [product.imageVariants?.detail ?? product.imageUrl];
+            const activeImg = galleryImages[activeImageIndex] ?? galleryImages[0];
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setZoomed((z) => !z)}
+                  aria-label="Toggle product image zoom"
+                  className="group relative block w-full overflow-hidden rounded-2xl border border-[#174D35]/10 bg-white shadow-card"
+                >
+                  <div className={`aspect-[4/3] w-full transition-transform duration-300 ${zoomed ? 'scale-125' : ''}`}>
+                    <ProductVisual
+                      imageUrl={activeImg}
+                      illustrationKey={product.illustrationKey}
+                      alt={displayName}
+                      eager
+                      className="h-full w-full"
+                    />
+                  </div>
+                  <span className="absolute bottom-3 right-3 rounded-lg bg-white/90 px-2.5 py-1 text-[11px] font-medium text-[#1C2922] border border-[#174D35]/10">
+                    {zoomed ? 'Click to reset zoom' : 'Click to zoom'}
+                  </span>
+                </button>
+
+                {galleryImages.length > 1 && (
+                  <div className="grid grid-cols-4 gap-2.5">
+                    {galleryImages.map((imgUrl, idx) => (
+                      <button
+                        key={`${imgUrl}-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          setActiveImageIndex(idx);
+                          setZoomed(false);
+                        }}
+                        aria-label={`View image ${idx + 1} of ${displayName}`}
+                        className={`overflow-hidden rounded-xl border-2 transition-all ${
+                          idx === activeImageIndex
+                            ? 'border-[#174D35] shadow-sm'
+                            : 'border-[#174D35]/15 opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        <ProductVisual
+                          imageUrl={imgUrl}
+                          illustrationKey={product.illustrationKey}
+                          alt={`${displayName} view ${idx + 1}`}
+                          compact
+                          eager
+                          className="aspect-[4/3] w-full"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         <div className="rounded-2xl border border-[#174D35]/10 bg-white p-6 sm:p-8 shadow-card lg:col-span-6">
@@ -481,6 +546,20 @@ export function ProductDetailPage({ slug }: { slug: string }) {
           </h2>
           <div className="mt-4 grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
             {related.map((item) => (
+              <ProductCard key={item.id} product={item} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Recently Viewed Products */}
+      {recentProducts.length > 0 && (
+        <section className="mt-10">
+          <h2 className="font-display text-xl font-bold text-[#1C2922]">
+            {locale === 'bn' ? 'সম্প্রতি দেখা পণ্য' : 'Recently Viewed'}
+          </h2>
+          <div className="mt-4 grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
+            {recentProducts.map((item) => (
               <ProductCard key={item.id} product={item} />
             ))}
           </div>

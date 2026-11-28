@@ -9,8 +9,9 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { formatBDT } from '../shared/money';
+import { calculateDiscountPercent, formatBDT } from '../shared/money';
 import type { DeliverySlot, Order, PaymentMethod } from '../shared/types';
+import { ProductVisual } from '../components/ui/ProductVisual';
 
 export function CheckoutPage() {
   const {
@@ -498,19 +499,49 @@ export function CheckoutPage() {
               </div>
 
               <ul className="divide-y divide-[#174D35]/10 rounded-xl border border-[#174D35]/10 px-4">
-                {cartQuote?.items.map((item) => (
-                  <li key={`${item.productId}-${item.variantId}`} className="flex justify-between py-3 text-sm">
-                    <div>
-                      <p className="font-semibold text-[#1C2922]">
-                        {locale === 'bn' ? item.nameBn : item.nameEn} × {item.quantity}
-                      </p>
-                      <p className="text-xs text-[#78837B]">{item.unitLabelEn}</p>
-                    </div>
-                    <span className="font-display font-bold text-[#174D35] tabular-nums">
-                      {formatBDT(item.lineTotalPoisha, locale)}
-                    </span>
-                  </li>
-                ))}
+                {cartQuote?.items.map((item) => {
+                  const discountPct = calculateDiscountPercent(item.unitPricePoisha, item.compareAtPoisha);
+                  const displayName = locale === 'bn' ? item.nameBn : item.nameEn;
+                  return (
+                    <li key={`${item.productId}-${item.variantId}`} className="flex items-center justify-between gap-3 py-3 text-sm">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ProductVisual
+                          imageUrl={item.imageUrl}
+                          illustrationKey={item.illustrationKey}
+                          alt={displayName}
+                          compact
+                          eager
+                          className="h-12 w-16 shrink-0 rounded-lg"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[#1C2922]">
+                            {displayName} × {item.quantity}
+                          </p>
+                          <p className="flex flex-wrap items-center gap-1.5 text-xs text-[#78837B]">
+                            <span>{locale === 'bn' ? item.unitLabelBn : item.unitLabelEn}</span>
+                            <span>·</span>
+                            <span className="font-semibold text-[#174D35] tabular-nums">
+                              {formatBDT(item.unitPricePoisha, locale)}
+                            </span>
+                            {item.compareAtPoisha && item.compareAtPoisha > item.unitPricePoisha && (
+                              <>
+                                <span className="line-through tabular-nums">
+                                  {formatBDT(item.compareAtPoisha, locale)}
+                                </span>
+                                <span className="rounded-full bg-[#F4B942] px-1.5 py-0.5 text-[10px] font-bold text-[#1C2922] tabular-nums">
+                                  {discountPct}% OFF
+                                </span>
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 font-display font-bold text-[#174D35] tabular-nums">
+                        {formatBDT(item.lineTotalPoisha, locale)}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
 
               <div className="flex justify-between pt-2">

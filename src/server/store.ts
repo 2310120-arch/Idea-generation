@@ -17,6 +17,7 @@ import type {
   QuotedCartItem,
   Review,
   SlotType,
+  VisibilityIssue,
   Zone,
 } from '../shared/types';
 import {
@@ -39,10 +40,6 @@ interface OtpChallenge {
   attempts: number;
 }
 
-/**
- * PaymentProvider interface per architecture plan.
- * Supports CashOnDelivery and SSLCommerzSandbox (bKash / Nagad / Cards).
- */
 export interface PaymentProvider {
   createSession(order: Order): { gatewayRef: string; redirectUrl: string; status: 'pending' | 'authorized' };
   verifyCallback(payload: { gatewayRef: string; outcome: 'success' | 'failed'; signature?: string }): {
@@ -116,7 +113,7 @@ class FreshBasketStore {
   private payments: PaymentRecord[] = structuredClone(SEED_PAYMENTS);
   private auditLogs: AuditLogEntry[] = structuredClone(SEED_AUDIT_LOGS);
   private otpChallenges = new Map<string, OtpChallenge>();
-  private sessions = new Map<string, string>(); // token -> customerId
+  private sessions = new Map<string, string>();
 
   private codProvider = new CashOnDeliveryProvider();
   private sslProvider = new SSLCommerzSandboxProvider();
@@ -141,6 +138,45 @@ class FreshBasketStore {
     return [...this.categories].sort((a, b) => a.sortOrder - b.sortOrder);
   }
 
+  private hasValidImage(product: Product): boolean {
+    return Boolean(product.imageUrl && product.imageUrl.trim().length > 0 && product.images.length > 0);
+  }
+
+  private getZonePricingForVariant(product: Product, variantId: string, zoneId: string) {
+    return product.pricingByZone.find((p) => p.variantId === variantId && p.zoneId === zoneId) ?? null;
+  }
+
+  getVisibilityIssues(): VisibilityIssue[] {
+    const issues: VisibilityIssue[] = [];
+    for (const product of this.products) {
+      if (!this.hasValidImage(product)) {
+        issues.push({
+          productId: product.id,
+          productName: product.nameEn,
+          issue: 'Missing product photo',
+        });
+      }
+      for (const zone of this.zones) {
+        const hasZonePrice = product.variants.some((v) => {
+          const zp = this.getZonePricingForVariant(product, v.id, zone.id);
+          return zp && zp.pricePoisha > 0;
+        });
+        if (!hasZonePrice) {
+          issues.push({
+            productId: product.id,
+            productName: product.nameEn,
+            issue: `Missing price in zone ${zone.nameEn}`,
+          });
+        }
+      }
+    }
+    return issues;
+  }
+
+  /**
+   * Enforces Rule 10 (Product Visibility Rule):
+   * Only returns active products that have BOTH a real photo AND a valid price in the shopper's zone.
+   */
   getProducts(params: {
     zoneId?: string;
     category?: string;
@@ -156,33 +192,46 @@ class FreshBasketStore {
     const zone = this.getZoneById(params.zoneId ?? this.zones[0].id);
     const q = (params.q ?? '').trim().toLowerCase();
 
-    const mapped = this.products.map((product) => {
-      const enrichedVariants = product.variants.map((variant) => {
-        const zp =
-          product.pricingByZone.find((p) => p.variantId === variant.id && p.zoneId === zone.id) ??
-          product.pricingByZone.find((p) => p.variantId === variant.id)!;
-        const available = Math.max(0, zp.onHand - zp.reserved);
+    const mapped = this.products
+      .filter((product) => product.status === 'active' && this.hasValidImage(product))
+      .map((product) => {
+        const enrichedVariants = product.variants
+          .map((variant) => {
+            const zp = this.getZonePricingForVariant(product, variant.id, zone.id);
+            if (!zp || zp.pricePoisha <= 0) return null;
+            const available = Math.max(0, zp.onHand - zp.reserved);
+            return {
+              ...variant,
+              pricePoisha: zp.pricePoisha,
+              compareAtPoisha: zp.compareAtPoisha,
+              availableStock: available,
+            };
+          })
+          .filter((v): v is NonNullable<typeof v> => v !== null);
+
+        if (enrichedVariants.length === 0) return null;
+
+        const primary = enrichedVariants[0];
+        const totalStock = enrichedVariants.reduce((sum, v) => sum + v.availableStock, 0);
+        const hasDiscount = enrichedVariants.some(
+          (v) => v.compareAtPoisha && v.compareAtPoisha > v.pricePoisha
+        );
+
         return {
-          ...variant,
-          pricePoisha: zp.pricePoisha,
-          compareAtPoisha: zp.compareAtPoisha,
-          availableStock: available,
+          ...product,
+          imageVariants: product.imageVariants ?? {
+            card: product.imageUrl,
+            detail: product.imageUrl,
+            thumbnail: product.imageUrl,
+          },
+          variants: enrichedVariants,
+          primaryPricePoisha: primary.pricePoisha,
+          primaryCompareAtPoisha: primary.compareAtPoisha,
+          inStockInZone: totalStock > 0,
+          hasDiscount,
         };
-      });
-
-      const primary = enrichedVariants[0];
-      const totalStock = enrichedVariants.reduce((sum, v) => sum + v.availableStock, 0);
-      const hasDiscount = enrichedVariants.some((v) => v.compareAtPoisha && v.compareAtPoisha > v.pricePoisha);
-
-      return {
-        ...product,
-        variants: enrichedVariants,
-        primaryPricePoisha: primary.pricePoisha,
-        primaryCompareAtPoisha: primary.compareAtPoisha,
-        inStockInZone: totalStock > 0,
-        hasDiscount,
-      };
-    });
+      })
+      .filter((p): p is NonNullable<typeof p> => p !== null);
 
     const filtered = mapped.filter((p) => {
       if (params.category) {
@@ -242,10 +291,12 @@ class FreshBasketStore {
       nameEn: p.nameEn,
       nameBn: p.nameBn,
       pricePoisha: p.primaryPricePoisha,
+      compareAtPoisha: p.primaryCompareAtPoisha,
       unitLabelEn: p.variants[0]?.unitLabelEn ?? '',
+      unitLabelBn: p.variants[0]?.unitLabelBn ?? '',
       inStockInZone: p.inStockInZone,
       illustrationKey: p.illustrationKey,
-      imageUrl: p.imageUrl,
+      imageUrl: p.imageVariants?.thumbnail ?? p.imageUrl,
     }));
   }
 
@@ -280,10 +331,6 @@ class FreshBasketStore {
     return { coupon, discountPoisha, message: `Applied ${coupon.code}: ${coupon.titleEn}` };
   }
 
-  /**
-   * Authoritative server-side cart quote calculation.
-   * Recomputes prices, product savings, coupon discount, zone delivery fee, and grand total.
-   */
   quoteCart(params: {
     zoneId: string;
     items: CartItemInput[];
@@ -296,13 +343,12 @@ class FreshBasketStore {
     for (const input of params.items) {
       if (input.quantity <= 0) continue;
       const product = this.products.find((p) => p.id === input.productId);
-      if (!product) continue;
+      if (!product || product.status !== 'active' || !this.hasValidImage(product)) continue;
       const variant = product.variants.find((v) => v.id === input.variantId);
       if (!variant) continue;
       const category = this.categories.find((c) => c.id === product.categoryId)!;
-      const zp =
-        product.pricingByZone.find((z) => z.variantId === variant.id && z.zoneId === zone.id) ??
-        product.pricingByZone.find((z) => z.variantId === variant.id)!;
+      const zp = this.getZonePricingForVariant(product, variant.id, zone.id);
+      if (!zp || zp.pricePoisha <= 0) continue;
 
       const availableStock = Math.max(0, zp.onHand - zp.reserved);
       const lineTotalPoisha = zp.pricePoisha * input.quantity;
@@ -322,7 +368,7 @@ class FreshBasketStore {
         unitType: product.unitType,
         approxGrams: variant.approxGrams,
         illustrationKey: product.illustrationKey,
-        imageUrl: product.imageUrl,
+        imageUrl: product.imageVariants?.thumbnail ?? product.imageUrl,
         quantity: input.quantity,
         unitPricePoisha: zp.pricePoisha,
         compareAtPoisha: zp.compareAtPoisha,
@@ -377,7 +423,7 @@ class FreshBasketStore {
 
   requestOtp(rawPhone: string): { phone: string; devOtpPreview: string; expiresInSeconds: number } {
     const phone = rawPhone.replace(/\s+/g, '');
-    const code = '4829'; // Deterministic demo OTP for seamless testing while behaving like real OTP challenge
+    const code = '4829';
     this.otpChallenges.set(phone, {
       phone,
       code,
@@ -432,10 +478,6 @@ class FreshBasketStore {
     return this.customers[0];
   }
 
-  /**
-   * Idempotent order creation with atomic stock verification, slot capacity lock,
-   * COD new-account guard, and server-side PaymentProvider session creation.
-   */
   createOrder(params: {
     idempotencyKey: string;
     customerId?: string | null;
@@ -504,7 +546,6 @@ class FreshBasketStore {
       }
     }
 
-    // Reserve/deduct inventory & increment slot booking
     for (const item of quote.items) {
       const product = this.products.find((p) => p.id === item.productId)!;
       const zp = product.pricingByZone.find((z) => z.variantId === item.variantId && z.zoneId === zone.id)!;
@@ -525,6 +566,8 @@ class FreshBasketStore {
       id: `oi-${orderId}-${idx}`,
       productId: item.productId,
       variantId: item.variantId,
+      slug: item.slug,
+      imageUrl: item.imageUrl,
       nameEn: item.nameEn,
       nameBn: item.nameBn,
       unitLabelEn: item.unitLabelEn,
@@ -534,6 +577,7 @@ class FreshBasketStore {
       approxGrams: item.approxGrams ?? null,
       finalPackedGrams: null,
       unitPricePoisha: item.unitPricePoisha,
+      compareAtPoisha: item.compareAtPoisha,
       lineTotalPoisha: item.lineTotalPoisha,
       finalLineTotalPoisha: item.lineTotalPoisha,
       isPerishable: item.isPerishable,
@@ -717,9 +761,6 @@ class FreshBasketStore {
     return order;
   }
 
-  /**
-   * Adjusts final packed weight on variable-weight fish/meat lines at the warehouse packing bench.
-   */
   updatePackedWeights(
     orderId: string,
     adjustments: Array<{ itemId: string; finalPackedGrams: number }>,
@@ -819,6 +860,28 @@ class FreshBasketStore {
     throw new Error('Variant not found for zone');
   }
 
+  /**
+   * Enforces Rule 10: A product cannot be published without at least one image and one valid price.
+   */
+  updateProductStatus(productId: string, status: 'active' | 'draft', actorName: string): Product {
+    const product = this.products.find((p) => p.id === productId);
+    if (!product) throw new Error('Product not found');
+
+    if (status === 'active') {
+      if (!this.hasValidImage(product)) {
+        throw new Error('Cannot publish product without at least one valid product photo.');
+      }
+      const hasPrice = product.pricingByZone.some((zp) => zp.pricePoisha > 0);
+      if (!hasPrice) {
+        throw new Error('Cannot publish product without at least one valid zone price.');
+      }
+    }
+
+    product.status = status;
+    this.logAudit('manager', actorName, 'PRODUCT_STATUS_CHANGED', 'product', product.slug, `${product.nameEn} set to ${status}`);
+    return product;
+  }
+
   getCoupons(): Coupon[] {
     return this.coupons;
   }
@@ -871,6 +934,7 @@ class FreshBasketStore {
       auditLogs: this.auditLogs,
       zones: this.zones,
       products: this.products,
+      visibilityIssues: this.getVisibilityIssues(),
     };
   }
 

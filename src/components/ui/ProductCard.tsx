@@ -3,6 +3,7 @@ import { Heart, Minus, Plus, Star } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { t } from '../../shared/i18n';
 import { calculateDiscountPercent, formatBDT } from '../../shared/money';
+import type { ProductImageVariants } from '../../shared/types';
 import { ProductVisual } from './ProductVisual';
 
 export interface StorefrontProduct {
@@ -13,12 +14,15 @@ export interface StorefrontProduct {
   nameEn: string;
   nameBn: string;
   unitType: 'fixed' | 'variable_weight';
-  imageUrl?: string;
+  imageUrl: string;
+  images?: string[];
+  imageVariants?: ProductImageVariants;
   illustrationKey: string;
   ratingAvg: number;
   reviewCount: number;
   isFeatured?: boolean;
   isBestSeller?: boolean;
+  isFreshArrival?: boolean;
   primaryPricePoisha: number;
   primaryCompareAtPoisha: number | null;
   inStockInZone: boolean;
@@ -32,7 +36,13 @@ export interface StorefrontProduct {
   }>;
 }
 
-export function ProductCard({ product }: { product: StorefrontProduct }) {
+export function ProductCard({
+  product,
+  eager = false,
+}: {
+  product: StorefrontProduct;
+  eager?: boolean;
+}) {
   const { locale, cartItems, addToCart, updateCartQty, wishlist, toggleWishlist, navigate } = useApp();
   const copy = t(locale);
 
@@ -50,10 +60,11 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
 
   const displayName = locale === 'bn' ? product.nameBn : product.nameEn;
   const unitLabel = locale === 'bn' ? primaryVariant?.unitLabelBn : primaryVariant?.unitLabelEn;
+  const cardImage = product.imageVariants?.card ?? product.imageUrl;
 
   return (
-    <article className="group relative flex flex-col rounded-xl bg-white border border-[#174D35]/10 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card-hover overflow-hidden">
-      <div className="relative aspect-[4/3] w-full overflow-hidden">
+    <article className="group relative flex h-full flex-col rounded-xl bg-white border border-[#174D35]/10 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card-hover overflow-hidden">
+      <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden">
         <button
           type="button"
           onClick={() => navigate(`/product/${product.slug}`)}
@@ -61,9 +72,10 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
           aria-label={displayName}
         >
           <ProductVisual
-            imageUrl={product.imageUrl}
+            imageUrl={cardImage}
             illustrationKey={product.illustrationKey}
             alt={displayName}
+            eager={eager}
             className="h-full w-full"
           />
         </button>
@@ -112,7 +124,7 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
         <button
           type="button"
           onClick={() => navigate(`/product/${product.slug}`)}
-          className="mt-1.5 text-left font-display text-[15px] sm:text-base font-semibold leading-snug text-[#1C2922] line-clamp-2 hover:text-[#174D35] transition-colors"
+          className="mt-1.5 min-h-[2.6rem] text-left font-display text-[15px] sm:text-base font-semibold leading-snug text-[#1C2922] line-clamp-2 hover:text-[#174D35] transition-colors"
         >
           {displayName}
         </button>
@@ -120,7 +132,7 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
         <p className="mt-1 text-xs text-[#78837B] truncate">{unitLabel}</p>
 
         <div className="mt-auto pt-3 flex items-center justify-between gap-2">
-          <div className="flex flex-col">
+          <div className="flex flex-col min-w-0">
             <span className="font-display text-base sm:text-lg font-bold text-[#174D35] tabular-nums leading-tight">
               {formatBDT(pricePoisha, locale)}
             </span>
@@ -153,7 +165,7 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
               <span>{copy.addToCart}</span>
             </button>
           ) : (
-            <div className="inline-flex min-h-[40px] items-center rounded-full bg-[#174D35] text-white px-1">
+            <div className="inline-flex min-h-[40px] items-center rounded-full bg-[#174D35] text-white px-1 shrink-0">
               <button
                 type="button"
                 onClick={() => primaryVariant && updateCartQty(product.id, primaryVariant.id, qty - 1)}

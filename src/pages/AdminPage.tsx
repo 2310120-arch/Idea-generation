@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ClipboardList,
   Package,
@@ -18,8 +19,10 @@ import type {
   OrderStatus,
   PaymentRecord,
   Product,
+  VisibilityIssue,
   Zone,
 } from '../shared/types';
+import { ProductVisual } from '../components/ui/ProductVisual';
 
 interface AdminOverview {
   orders: Order[];
@@ -29,6 +32,7 @@ interface AdminOverview {
   auditLogs: AuditLogEntry[];
   zones: Zone[];
   products: Product[];
+  visibilityIssues?: VisibilityIssue[];
 }
 
 export function AdminPage() {
@@ -135,6 +139,25 @@ export function AdminPage() {
     }
   };
 
+  const handleProductStatusToggle = async (productId: string, nextStatus: 'active' | 'draft') => {
+    try {
+      const res = await fetch(`/api/v1/admin/products/${productId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: nextStatus,
+          actorName: `${role.toUpperCase()} Manager`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error);
+      pushToast(`${json.product.nameEn} set to ${nextStatus}`, 'success');
+      loadOverview();
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Status update failed', 'error');
+    }
+  };
+
   const handleToggleCoupon = async (couponId: string) => {
     const res = await fetch(`/api/v1/admin/coupons/${couponId}/toggle`, { method: 'PATCH' });
     if (res.ok) {
@@ -235,6 +258,29 @@ export function AdminPage() {
           </p>
         </div>
       </div>
+
+      {/* Product Visibility Guard Banner */}
+      {data.visibilityIssues && data.visibilityIssues.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#BA1A1A]/30 bg-[#FFDAD6] p-4 text-xs text-[#93000A]"
+        >
+          <div className="flex items-center gap-2 font-bold">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>
+              Catalog Visibility Alert ({data.visibilityIssues.length} issue
+              {data.visibilityIssues.length > 1 ? 's' : ''}): Products missing a photo or zone price are hidden from shoppers.
+            </span>
+          </div>
+          <ul className="mt-2 list-disc pl-5 space-y-0.5">
+            {data.visibilityIssues.slice(0, 6).map((iss, idx) => (
+              <li key={`${iss.productId}-${idx}`}>
+                <span className="font-semibold">{iss.productName}</span>: {iss.issue}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Navigation Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-[#174D35]/10 pb-3">
@@ -401,15 +447,17 @@ export function AdminPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#174D35]/10 text-[#78837B]">
                 <tr>
+                  <th className="py-2.5 pr-4">Photo</th>
                   <th className="py-2.5 pr-4">Product & Pack</th>
                   <th className="py-2.5 pr-4">SKU</th>
                   <th className="py-2.5 pr-4">Price (৳)</th>
                   <th className="py-2.5 pr-4">Stock On Hand</th>
+                  <th className="py-2.5 pr-4">Visibility</th>
                   <th className="py-2.5">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#174D35]/10">
-                {data.products.slice(0, 14).map((prod) =>
+                {data.products.map((prod) =>
                   prod.variants.slice(0, 1).map((variant) => {
                     const zp = prod.pricingByZone.find(
                       (z) => z.variantId === variant.id && z.zoneId === selectedZoneInv
@@ -418,10 +466,19 @@ export function AdminPage() {
                     return (
                       <InventoryRow
                         key={variant.id}
+                        imageUrl={prod.imageUrl}
+                        illustrationKey={prod.illustrationKey}
                         name={`${prod.nameEn} (${variant.unitLabelEn})`}
                         sku={variant.sku}
+                        status={prod.status}
                         initialPriceTaka={Math.round(zp.pricePoisha / 100)}
                         initialStock={zp.onHand}
+                        onToggleStatus={() =>
+                          handleProductStatusToggle(
+                            prod.id,
+                            prod.status === 'active' ? 'draft' : 'active'
+                          )
+                        }
                         onSave={(stock, price) => handleInventorySave(variant.id, stock, price)}
                       />
                     );
@@ -629,16 +686,24 @@ export function AdminPage() {
 }
 
 function InventoryRow({
+  imageUrl,
+  illustrationKey,
   name,
   sku,
+  status,
   initialPriceTaka,
   initialStock,
+  onToggleStatus,
   onSave,
 }: {
+  imageUrl: string;
+  illustrationKey: string;
   name: string;
   sku: string;
+  status: 'active' | 'draft';
   initialPriceTaka: number;
   initialStock: number;
+  onToggleStatus: () => void;
   onSave: (stock: number, price: number) => void;
 }) {
   const [price, setPrice] = useState(initialPriceTaka);
@@ -651,6 +716,15 @@ function InventoryRow({
 
   return (
     <tr>
+      <td className="py-2.5 pr-4">
+        <ProductVisual
+          imageUrl={imageUrl}
+          illustrationKey={illustrationKey}
+          alt={name}
+          compact
+          className="h-10 w-12 rounded-lg"
+        />
+      </td>
       <td className="py-2.5 pr-4 font-semibold text-[#1C2922]">{name}</td>
       <td className="py-2.5 pr-4 font-mono text-[#78837B]">{sku}</td>
       <td className="py-2.5 pr-4">
@@ -670,6 +744,19 @@ function InventoryRow({
           onChange={(e) => setStock(Number(e.target.value))}
           className="h-8 w-20 rounded border border-[#C0C9C1] px-2 tabular-nums"
         />
+      </td>
+      <td className="py-2.5 pr-4">
+        <button
+          type="button"
+          onClick={onToggleStatus}
+          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${
+            status === 'active'
+              ? 'bg-[#EAF3E9] text-[#174D35]'
+              : 'bg-[#F7F8F2] text-[#78837B] border border-[#C0C9C1]'
+          }`}
+        >
+          {status}
+        </button>
       </td>
       <td className="py-2.5">
         <button

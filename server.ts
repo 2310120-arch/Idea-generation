@@ -279,6 +279,17 @@ api.patch('/admin/inventory/:variantId', (req, res) => {
   }
 });
 
+api.patch('/admin/products/:id/status', (req, res) => {
+  try {
+    const status = req.body?.status === 'draft' ? 'draft' : 'active';
+    const actorName = typeof req.body?.actorName === 'string' ? req.body.actorName : 'Catalog Manager';
+    const product = store.updateProductStatus(req.params.id, status, actorName);
+    res.json({ product });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Product status update failed' });
+  }
+});
+
 api.post('/admin/coupons', (req, res) => {
   try {
     const code = typeof req.body?.code === 'string' ? req.body.code : '';

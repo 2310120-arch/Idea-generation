@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { t } from '../../shared/i18n';
-import { formatBDT } from '../../shared/money';
+import { calculateDiscountPercent, formatBDT } from '../../shared/money';
+import { ProductVisual } from './ProductVisual';
 
 interface SearchSuggestion {
   id: string;
@@ -19,8 +20,12 @@ interface SearchSuggestion {
   nameEn: string;
   nameBn: string;
   pricePoisha: number;
+  compareAtPoisha?: number | null;
   unitLabelEn: string;
+  unitLabelBn?: string;
   inStockInZone: boolean;
+  illustrationKey?: string;
+  imageUrl?: string;
 }
 
 export function Header() {
@@ -322,33 +327,72 @@ export function Header() {
                 role="listbox"
                 className="absolute left-0 right-0 mt-1.5 rounded-xl border border-[#174D35]/15 bg-white p-1.5 shadow-card-hover z-50"
               >
-                {suggestions.map((item, idx) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="option"
-                    aria-selected={idx === activeIndex}
-                    onClick={() => {
-                      setShowSuggestions(false);
-                      navigate(`/product/${item.slug}`);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors ${
-                      idx === activeIndex ? 'bg-[#EAF3E9] text-[#174D35]' : 'hover:bg-[#F7F8F2]'
-                    }`}
-                  >
-                    <div>
-                      <p className="font-semibold text-[#1C2922]">
-                        {locale === 'bn' ? item.nameBn : item.nameEn}
-                      </p>
-                      <p className="text-xs text-[#78837B]">
-                        {item.unitLabelEn} · {item.inStockInZone ? 'In stock in zone' : 'Unavailable in zone'}
-                      </p>
-                    </div>
-                    <span className="font-display font-bold text-[#174D35] tabular-nums">
-                      {formatBDT(item.pricePoisha, locale)}
-                    </span>
-                  </button>
-                ))}
+                {suggestions.map((item, idx) => {
+                  const discountPct = calculateDiscountPercent(
+                    item.pricePoisha,
+                    item.compareAtPoisha ?? null
+                  );
+                  const displayName = locale === 'bn' ? item.nameBn : item.nameEn;
+                  const unitLabel = locale === 'bn' ? (item.unitLabelBn ?? item.unitLabelEn) : item.unitLabelEn;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="option"
+                      aria-selected={idx === activeIndex}
+                      onClick={() => {
+                        setShowSuggestions(false);
+                        navigate(`/product/${item.slug}`);
+                      }}
+                      className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                        idx === activeIndex ? 'bg-[#EAF3E9] text-[#174D35]' : 'hover:bg-[#F7F8F2]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ProductVisual
+                          imageUrl={item.imageUrl}
+                          illustrationKey={item.illustrationKey}
+                          alt={displayName}
+                          compact
+                          eager
+                          className="h-11 w-14 shrink-0 rounded-lg"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[#1C2922]">
+                            {displayName}
+                          </p>
+                          <p className="truncate text-xs text-[#78837B]">
+                            {unitLabel} ·{' '}
+                            {item.inStockInZone
+                              ? locale === 'bn'
+                                ? 'স্টকে আছে'
+                                : 'In stock in zone'
+                              : locale === 'bn'
+                                ? 'স্টক নেই'
+                                : 'Unavailable in zone'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 text-right">
+                        {discountPct > 0 && (
+                          <span className="rounded-full bg-[#F4B942] px-2 py-0.5 text-[10px] font-bold text-[#1C2922] tabular-nums">
+                            {discountPct}% OFF
+                          </span>
+                        )}
+                        <div className="flex flex-col items-end">
+                          <span className="font-display font-bold text-[#174D35] tabular-nums">
+                            {formatBDT(item.pricePoisha, locale)}
+                          </span>
+                          {item.compareAtPoisha && item.compareAtPoisha > item.pricePoisha && (
+                            <span className="text-[11px] text-[#78837B] line-through tabular-nums">
+                              {formatBDT(item.compareAtPoisha, locale)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

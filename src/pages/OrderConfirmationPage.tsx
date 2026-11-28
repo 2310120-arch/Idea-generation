@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Package, Printer, Truck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { t } from '../shared/i18n';
-import { formatBDT, formatWeightGrams } from '../shared/money';
+import { calculateDiscountPercent, formatBDT, formatWeightGrams } from '../shared/money';
 import type { Order, OrderStatus } from '../shared/types';
+import { ProductVisual } from '../components/ui/ProductVisual';
 
 const PIPELINE_STEPS: OrderStatus[] = ['placed', 'confirmed', 'packing', 'out_for_delivery', 'delivered'];
 
@@ -117,26 +118,53 @@ export function OrderConfirmationPage({ orderId }: { orderId: string }) {
         <div className="mt-7 border-t border-[#174D35]/10 pt-5">
           <h2 className="font-display text-base font-bold text-[#1C2922] mb-3">Items & Packed Weights</h2>
           <ul className="divide-y divide-[#174D35]/10 text-sm">
-            {order.items.map((item) => (
-              <li key={item.id} className="flex items-center justify-between py-3">
-                <div>
-                  <p className="font-semibold text-[#1C2922]">
-                    {locale === 'bn' ? item.nameBn : item.nameEn} × {item.orderedQuantity}
-                  </p>
-                  <p className="text-xs text-[#78837B]">
-                    Ordered: {item.unitLabelEn}
-                    {item.finalPackedGrams ? (
-                      <span className="ml-2 font-semibold text-[#174D35]">
-                        · Final Packed Weight: {formatWeightGrams(item.finalPackedGrams, locale)}
-                      </span>
-                    ) : null}
-                  </p>
-                </div>
-                <span className="font-display font-bold text-[#174D35] tabular-nums">
-                  {formatBDT(item.finalLineTotalPoisha, locale)}
-                </span>
-              </li>
-            ))}
+            {order.items.map((item) => {
+              const discountPct = calculateDiscountPercent(item.unitPricePoisha, item.compareAtPoisha);
+              const displayName = locale === 'bn' ? item.nameBn : item.nameEn;
+              return (
+                <li key={item.id} className="flex items-center justify-between gap-3 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ProductVisual
+                      imageUrl={item.imageUrl}
+                      alt={displayName}
+                      compact
+                      eager
+                      className="h-14 w-16 shrink-0 rounded-lg"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#1C2922]">
+                        {displayName} × {item.orderedQuantity}
+                      </p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#78837B]">
+                        <span>{locale === 'bn' ? item.unitLabelBn : item.unitLabelEn}</span>
+                        <span>·</span>
+                        <span className="font-semibold text-[#174D35] tabular-nums">
+                          {formatBDT(item.unitPricePoisha, locale)}
+                        </span>
+                        {item.compareAtPoisha && item.compareAtPoisha > item.unitPricePoisha && (
+                          <>
+                            <span className="line-through tabular-nums">
+                              {formatBDT(item.compareAtPoisha, locale)}
+                            </span>
+                            <span className="rounded-full bg-[#F4B942] px-1.5 py-0.5 text-[10px] font-bold text-[#1C2922] tabular-nums">
+                              {discountPct}% OFF
+                            </span>
+                          </>
+                        )}
+                        {item.finalPackedGrams ? (
+                          <span className="font-semibold text-[#174D35]">
+                            · Final Packed Weight: {formatWeightGrams(item.finalPackedGrams, locale)}
+                          </span>
+                        ) : null}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-display font-bold text-[#174D35] tabular-nums">
+                    {formatBDT(item.finalLineTotalPoisha, locale)}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
 
           <div className="mt-4 space-y-1.5 border-t border-[#174D35]/10 pt-4 text-sm">

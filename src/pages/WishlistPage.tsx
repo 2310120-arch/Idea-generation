@@ -55,8 +55,8 @@ export function WishlistPage() {
         </div>
       ) : (
         <div className="mt-6 grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
-          {products.map((p) => (
-            <ProductCard key={p.id} product={p} />
+          {products.map((p, idx) => (
+            <ProductCard key={p.id} product={p} eager={idx < 4} />
           ))}
         </div>
       )}

@@ -29,6 +29,7 @@ export function HomePage() {
 
   const featuredProducts = products.filter((p) => p.isFeatured).slice(0, 8);
   const bestSellers = products.filter((p) => p.isBestSeller && !p.isFeatured).slice(0, 4);
+  const freshArrivals = products.filter((p) => p.isFreshArrival).slice(0, 4);
 
   const handleNewsletter = (e: React.FormEvent) => {
     e.preventDefault();
@@ -210,8 +211,8 @@ export function HomePage() {
           </div>
         ) : (
           <div className="mt-5 grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
-            {featuredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+            {featuredProducts.map((product, idx) => (
+              <ProductCard key={product.id} product={product} eager={idx < 4} />
             ))}
           </div>
         )}
@@ -272,6 +273,37 @@ export function HomePage() {
 
           <div className="mt-5 grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
             {bestSellers.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Fresh Arrivals */}
+      {freshArrivals.length > 0 && (
+        <section className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-10">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-2xl sm:text-[28px] font-bold text-[#1C2922]">
+                {locale === 'bn' ? 'নতুন মৌসুমি সংগ্রহ' : 'Fresh Arrivals'}
+              </h2>
+              <p className="mt-1 text-sm text-[#78837B]">
+                {locale === 'bn'
+                  ? 'আজকের সকালের খামার থেকে সরাসরি আসা তাজা পণ্য।'
+                  : 'Newly harvested produce, river catch, and artisan pantry drops.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/shop?sort=newest')}
+              className="text-sm font-semibold text-[#174D35] hover:underline whitespace-nowrap shrink-0"
+            >
+              {copy.viewAll}
+            </button>
+          </div>
+
+          <div className="mt-5 grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
+            {freshArrivals.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
           </div>

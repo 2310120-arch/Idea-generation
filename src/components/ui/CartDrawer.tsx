@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowRight, Minus, Plus, ShoppingBasket, Trash2, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { t } from '../../shared/i18n';
-import { formatBDT } from '../../shared/money';
+import { calculateDiscountPercent, formatBDT } from '../../shared/money';
 import { ProductVisual } from './ProductVisual';
 
 export function CartDrawer() {
@@ -98,13 +98,18 @@ export function CartDrawer() {
             </div>
           ) : (
             <ul className="divide-y divide-[#174D35]/10 rounded-xl bg-white border border-[#174D35]/10 px-4">
-              {items.map((item) => (
+              {items.map((item) => {
+                const discountPct = calculateDiscountPercent(item.unitPricePoisha, item.compareAtPoisha);
+                const displayName = locale === 'bn' ? item.nameBn : item.nameEn;
+                return (
                 <li key={`${item.productId}-${item.variantId}`} className="flex items-center gap-3.5 py-3.5">
                   <ProductVisual
                     imageUrl={item.imageUrl}
                     illustrationKey={item.illustrationKey}
-                    alt={item.nameEn}
-                    className="h-14 w-14 shrink-0 rounded-lg"
+                    alt={displayName}
+                    compact
+                    eager
+                    className="h-14 w-16 shrink-0 rounded-lg"
                   />
                   <div className="min-w-0 flex-1">
                     <button
@@ -115,13 +120,24 @@ export function CartDrawer() {
                       }}
                       className="text-left text-sm font-semibold text-[#1C2922] line-clamp-1 hover:text-[#174D35]"
                     >
-                      {locale === 'bn' ? item.nameBn : item.nameEn}
+                      {displayName}
                     </button>
-                    <p className="text-xs text-[#78837B]">
-                      {locale === 'bn' ? item.unitLabelBn : item.unitLabelEn} ·{' '}
-                      <span className="tabular-nums font-medium text-[#174D35]">
+                    <p className="text-xs text-[#78837B] flex flex-wrap items-center gap-1.5">
+                      <span>{locale === 'bn' ? item.unitLabelBn : item.unitLabelEn}</span>
+                      <span>·</span>
+                      <span className="tabular-nums font-semibold text-[#174D35]">
                         {formatBDT(item.unitPricePoisha, locale)}
                       </span>
+                      {item.compareAtPoisha && item.compareAtPoisha > item.unitPricePoisha && (
+                        <>
+                          <span className="tabular-nums line-through text-[#78837B]">
+                            {formatBDT(item.compareAtPoisha, locale)}
+                          </span>
+                          <span className="rounded-full bg-[#F4B942] px-1.5 py-0.5 text-[10px] font-bold text-[#1C2922] tabular-nums">
+                            {discountPct}% OFF
+                          </span>
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -156,7 +172,8 @@ export function CartDrawer() {
                     </button>
                   </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>

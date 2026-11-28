@@ -60,7 +60,7 @@ export interface Category {
   nameBn: string;
   descriptionEn: string;
   descriptionBn: string;
-  imageUrl?: string;
+  imageUrl: string;
   iconKey: string;
   sortOrder: number;
   returnWindowDays: number;
@@ -97,6 +97,12 @@ export interface Review {
   createdAt: string;
 }
 
+export interface ProductImageVariants {
+  card: string;
+  detail: string;
+  thumbnail: string;
+}
+
 export interface Product {
   id: string;
   slug: string;
@@ -111,7 +117,10 @@ export interface Product {
   storageEn: string;
   storageBn: string;
   unitType: UnitType;
-  imageUrl?: string;
+  status: 'active' | 'draft';
+  imageUrl: string;
+  images: string[];
+  imageVariants?: ProductImageVariants;
   illustrationKey: string;
   aliases: string[];
   isFeatured: boolean;
@@ -140,7 +149,7 @@ export interface QuotedCartItem {
   unitType: UnitType;
   approxGrams?: number;
   illustrationKey: string;
-  imageUrl?: string;
+  imageUrl: string;
   quantity: number;
   unitPricePoisha: number;
   compareAtPoisha: number | null;
@@ -175,7 +184,7 @@ export interface Coupon {
   titleEn: string;
   titleBn: string;
   type: 'fixed' | 'percent';
-  value: number; // poisha for fixed, integer percent (e.g. 10) for percent
+  value: number;
   maxDiscountPoisha: number | null;
   minOrderPoisha: number;
   usageLimit: number;
@@ -210,6 +219,8 @@ export interface OrderItem {
   id: string;
   productId: string;
   variantId: string;
+  slug: string;
+  imageUrl: string;
   nameEn: string;
   nameBn: string;
   unitLabelEn: string;
@@ -219,6 +230,7 @@ export interface OrderItem {
   approxGrams: number | null;
   finalPackedGrams: number | null;
   unitPricePoisha: number;
+  compareAtPoisha: number | null;
   lineTotalPoisha: number;
   finalLineTotalPoisha: number;
   isPerishable: boolean;
@@ -296,8 +308,14 @@ export interface AuditLogEntry {
   actorRole: AdminRole | 'system' | 'customer';
   actorName: string;
   action: string;
-  entityType: 'order' | 'inventory' | 'price' | 'coupon' | 'payment';
+  entityType: 'order' | 'inventory' | 'price' | 'coupon' | 'payment' | 'product';
   entityId: string;
   summary: string;
   createdAt: string;
+}
+
+export interface VisibilityIssue {
+  productId: string;
+  productName: string;
+  issue: string;
 }

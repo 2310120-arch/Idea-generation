@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { LogOut, MapPin, Package, RefreshCw, RotateCcw, User } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { t } from '../shared/i18n';
-import { formatBDT } from '../shared/money';
+import { calculateDiscountPercent, formatBDT } from '../shared/money';
 import type { Order } from '../shared/types';
+import { ProductVisual } from '../components/ui/ProductVisual';
 
 export function AccountPage() {
   const { locale, customer, setCustomer, setAuthModalOpen, addToCart, navigate, pushToast } = useApp();
@@ -153,11 +154,46 @@ export function AccountPage() {
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div className="text-[#404943]">
-                      {ord.items.map((i) => `${i.nameEn} (×${i.orderedQuantity})`).join(', ')}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    {ord.items.map((item) => {
+                      const discountPct = calculateDiscountPercent(item.unitPricePoisha, item.compareAtPoisha);
+                      const displayName = locale === 'bn' ? item.nameBn : item.nameEn;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => navigate(`/product/${item.slug}`)}
+                          className="flex items-center gap-2.5 rounded-xl border border-[#174D35]/10 bg-[#F7F8F2] p-2 text-left hover:border-[#174D35]/30 transition-colors"
+                        >
+                          <ProductVisual
+                            imageUrl={item.imageUrl}
+                            alt={displayName}
+                            compact
+                            className="h-11 w-14 shrink-0 rounded-lg"
+                          />
+                          <div className="min-w-0 flex-1 text-xs">
+                            <p className="truncate font-semibold text-[#1C2922]">
+                              {displayName} × {item.orderedQuantity}
+                            </p>
+                            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#78837B]">
+                              <span>{locale === 'bn' ? item.unitLabelBn : item.unitLabelEn}</span>
+                              <span>·</span>
+                              <span className="font-semibold text-[#174D35] tabular-nums">
+                                {formatBDT(item.finalLineTotalPoisha, locale)}
+                              </span>
+                              {item.compareAtPoisha && item.compareAtPoisha > item.unitPricePoisha && (
+                                <span className="rounded-full bg-[#F4B942] px-1.5 py-0.5 text-[9px] font-bold text-[#1C2922] tabular-nums">
+                                  {discountPct}% OFF
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-2 text-xs">
                       <button
                         type="button"
                         onClick={() => navigate(`/orders/${ord.id}`)}
@@ -182,7 +218,6 @@ export function AccountPage() {
                           Request Return
                         </button>
                       )}
-                    </div>
                   </div>
                   {ord.returnRequested && (
                     <p className="mt-2 rounded-lg bg-[#EAF3E9] px-3 py-1.5 text-xs text-[#174D35]">

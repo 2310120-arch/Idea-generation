@@ -361,8 +361,8 @@ export function ShopPage() {
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-5">
-                {products.slice(0, visibleCount).map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                {products.slice(0, visibleCount).map((product, idx) => (
+                  <ProductCard key={product.id} product={product} eager={idx < 4} />
                 ))}
               </div>
 
